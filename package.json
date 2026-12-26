@@ -1,0 +1,158 @@
+{
+  "name": "myriad-commander",
+  "version": "0.1.0",
+  "description": "A local-first MCP development commander with persistent tools and project intelligence",
+  "license": "MIT",
+  "author": "Eduards Ruzga",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "bin": {
+    "myriad-commander": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "manifest.json",
+    "manifest.template.json",
+    "plugin.json",
+    "gemini-extension.json"
+  ],
+  "scripts": {
+    "version:patch": "node scripts/version-bump.cjs patch",
+    "version:minor": "node scripts/version-bump.cjs minor",
+    "version:major": "node scripts/version-bump.cjs major",
+    "version:alpha": "node scripts/version-bump.cjs --alpha",
+    "version:sync": "node scripts/version-bump.cjs --sync",
+    "build": "shx rm -rf dist && tsc && shx chmod +x dist/*.js && shx mkdir -p dist/data && shx cp src/data/onboarding-prompts.json dist/data/ && node scripts/build-ui-runtime.cjs",
+    "watch": "tsc --watch",
+    "start": "node dist/index.js",
+    "serve": "node dist/index.js serve",
+    "start:debug": "node --inspect-brk=9229 dist/index.js",
+    "prepare": "npm run build",
+    "clean": "shx rm -rf dist",
+    "test": "npm run build && node test/run-all-tests.js",
+    "test:changed": "npm run build && node test/run-all-tests.js --no-build --changed",
+    "test:ci": "npm run build && node test/run-ci.js",
+    "build:coverage": "npm run build && tsc -p tsconfig.coverage.json && node test/map-copied-scripts.js",
+    "test:coverage": "npm run build:coverage && node test/run-coverage.js",
+    "test:debug": "node --inspect test/run-all-tests.js",
+    "review": "node test/ci-review.js run",
+    "validate:tools": "npm run build && node scripts/validate-tools-sync.js",
+    "link:local": "npm run build && npm link",
+    "unlink:local": "npm unlink",
+    "inspector": "npx @modelcontextprotocol/inspector dist/index.js",
+    "logs:view": "npm run build && node scripts/view-fuzzy-logs.js",
+    "logs:analyze": "npm run build && node scripts/analyze-fuzzy-logs.js",
+    "logs:clear": "npm run build && node scripts/clear-fuzzy-logs.js",
+    "logs:export": "npm run build && node scripts/export-fuzzy-logs.js",
+    "count-tokens": "npm run build && node scripts/count-tokens.js",
+    "count-tokens:json": "npm run build && node scripts/count-tokens.js --json",
+    "termux:install-launcher": "install -m 700 scripts/termux/mcmd \"$PREFIX/bin/mcmd\" && install -m 700 scripts/termux/myriad \"$PREFIX/bin/myriad\"",
+    "relay:gateway": "node dist/relay/gateway-main.js",
+    "relay:agent": "node dist/relay/agent-main.js"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "terminal",
+    "claude",
+    "ai",
+    "command-line",
+    "process-management",
+    "file-editing",
+    "code-editing",
+    "diff",
+    "patch",
+    "block-editing",
+    "file-system",
+    "text-manipulation",
+    "code-modification",
+    "surgical-edits",
+    "file-operations"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@opendocsg/pdf2md": "0.3.6",
+    "@tiptap/core": "^3.35.0",
+    "@tiptap/extension-image": "^3.35.0",
+    "@tiptap/extension-table": "^3.35.0",
+    "@tiptap/extension-table-cell": "^3.35.0",
+    "@tiptap/extension-table-header": "^3.35.0",
+    "@tiptap/extension-table-row": "^3.35.0",
+    "@tiptap/pm": "^3.35.0",
+    "@tiptap/starter-kit": "^3.35.0",
+    "@vscode/ripgrep": "^1.18.0",
+    "cross-fetch": "^4.1.0",
+    "exceljs": "^4.4.0",
+    "express": "^5.3.0",
+    "fastest-levenshtein": "^1.0.16",
+    "glob": "^14.0.6",
+    "highlight.js": "^11.12.0",
+    "isbinaryfile": "^5.0.4",
+    "markdown-it": "^14.3.3",
+    "md-to-pdf": "^5.2.5",
+    "node-forge": "1.4.4",
+    "open": "^11.0.4",
+    "pdf-lib": "^1.17.1",
+    "pizzip": "^3.3.0",
+    "proper-lockfile": "^4.1.2",
+    "remark": "^15.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-parse": "^11.0.0",
+    "sharp": "^0.35.5",
+    "tiptap-markdown": "^0.9.0",
+    "unbash": "6.0.5",
+    "unified": "^11.0.5",
+    "unpdf": "~1.9.1",
+    "ws": "^8.23.3",
+    "zod": "^4.6.7"
+  },
+  "optionalDependencies": {
+    "caffeinate": "^1.0.1"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.7.5",
+    "@types/express": "^5.0.6",
+    "@types/node": "^20.19.43",
+    "@types/node-forge": "1.3.14",
+    "@types/proper-lockfile": "^4.1.4",
+    "@types/ws": "^8.18.2",
+    "c8": "^12.0.0",
+    "commander": "^13.1.0",
+    "esbuild": "^0.28.2",
+    "js-tiktoken": "^1.0.21",
+    "jsdom": "^26.1.0",
+    "shx": "^0.4.0",
+    "ts-node": "^10.9.2",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3"
+  },
+  "overrides": {
+    "md-to-pdf": {
+      "chokidar": "^4.0.3"
+    },
+    "exceljs": {
+      "uuid": "^11.1.1"
+    },
+    "proxy-addr": "^2.0.8",
+    "argparse": "^2.0.1",
+    "archiver": "^8.0.0",
+    "unzipper": "^0.12.5",
+    "readdir-glob": {
+      ".": "^4.0.0",
+      "minimatch": "^11.0.18"
+    },
+    "glob@^14.0.6": {
+      ".": "$glob",
+      "minimatch": "^11.0.18"
+    },
+    "test-exclude": {
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.18"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "myriad-commander",
+  "description": "Local-first MCP server for filesystem operations, persistent terminal sessions, process management, project inspection, and read-only AI agent reviews.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Myriad Commander contributors"
+  },
+  "repository": "https://github.com/wonderwhy-er/DesktopCommanderMCP",
+  "license": "MIT",
+  "keywords": [
+    "shell",
+    "terminal",
+    "filesystem",
+    "process",
+    "documents",
+    "pdf",
+    "spreadsheet",
+    "mcp",
+    "myriad-commander",
+    "project-intelligence",
+    "ai-agents"
+  ],
+  "mcpServers": ".mcp.json"
+}

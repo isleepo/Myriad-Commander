@@ -1,0 +1,14 @@
+{
+  "name": "myriad-commander",
+  "version": "0.1.0",
+  "description": "Local-first MCP development companion for files, terminals, processes, project intelligence, and read-only AI reviews.",
+  "mcpServers": {
+    "myriad-commander": {
+      "command": "node",
+      "args": [
+        "/absolute/path/to/Myriad_Commander/dist/index.js"
+      ]
+    }
+  },
+  "excludeTools": []
+}

@@ -1,0 +1,67 @@
+# Myriad Commander is local-first. These inherited Desktop Commander tests
+# exercise the hosted remote relay, MQTT enrollment, remote device auth,
+# remote installation flows, or hosted onboarding, none of which is exposed
+# by MC. The source is retained as upstream reference material.
+mqtt-enrollment.test.js  # hosted remote-device MQTT enrollment is not part of local MC
+remote-launchers.test.js  # MC intentionally does not launch the upstream hosted remote service
+test-device-rollouts.js  # hosted remote-device rollout configuration
+test-mqtt-config.js  # hosted remote transport configuration
+test-mqtt-doorbell.js  # hosted remote transport doorbells
+test-mqtt-execution.js  # hosted remote tool execution
+test-mqtt-input-validation.js  # hosted remote tool execution
+test-mqtt-local-logout.js  # hosted remote-device logout
+test-mqtt-receiver-restart.js  # hosted remote transport receiver lifecycle
+test-mqtt-rollouts.js  # hosted remote transport rollout
+test-mqtt-shadow.js  # hosted remote transport shadow state
+test-remote-attribution-context.js  # hosted remote-device attribution
+test-remote-backend-trust.js  # hosted remote backend trust
+test-remote-channel-reconnect.js  # hosted remote transport reconnect
+test-remote-channel-signed-out.js  # hosted remote transport authentication
+test-remote-clock-skew-before-session.js  # hosted remote transport clock handling
+test-remote-clock-writes.js  # hosted remote transport clock handling
+test-remote-device-auth-poll.js  # hosted remote-device authentication
+test-remote-device-env.js  # hosted remote-device environment
+test-remote-device-log.js  # hosted remote-device logging
+test-remote-device-logout.js  # hosted remote-device logout
+test-remote-device-long-call.js  # hosted remote tool execution
+test-remote-device-readiness.js  # hosted remote-device readiness
+test-remote-device-ready-requires-channel.js  # hosted remote-device readiness
+test-remote-device-session-without-id.js  # hosted remote-device sessions
+test-remote-inflight-call-fast-fail.js  # hosted remote tool execution
+test-remote-install-telemetry.js  # hosted remote installation telemetry
+test-remote-pending-recovery.js  # hosted remote tool-call recovery
+test-remote-presence-best-effort.js  # hosted remote-device presence
+test-remote-report.js  # hosted remote-device reporting
+test-remote-stand-in.js  # hosted remote-device stand-in process
+test-remote-token-rotation-persisted.js  # hosted remote-device token rotation
+test-remote-transport.js  # hosted remote transport
+test-remote-utils.js  # hosted remote utilities
+test-threadpool-remote-dispatch.js  # hosted remote process dispatch
+test-threadpool-launcher-identity.js  # archived hosted remote-device diagnostics identity
+test-transport-telemetry.js  # hosted remote transport telemetry
+test-transport-tool-call-telemetry.js  # hosted remote tool-call telemetry
+test-welcome-login-onboarding.js  # hosted remote login is not part of local MC
+test-welcome-onboarding-legacy-config.js  # hosted onboarding is disabled in local MC
+test-install-telemetry.js  # upstream installation telemetry is not part of MC
+test-track-installation.js  # upstream installation tracking is disabled in MC
+test-setup-claude-server.js  # upstream hosted installer is not exposed by MC
+test-uninstall-claude-server.js  # upstream hosted installer is not exposed by MC
+test-install-script.js  # upstream installer packaging is not part of local MC
+test-installer-powershell-prerequisite.js  # upstream Windows installer is not part of Termux MC
+docker-installer-claude-folders.test.js  # upstream Docker installer is not part of local MC
+docker-installer-executable-discovery.test.js  # upstream Docker installer is not part of local MC
+docker-installer-literal-folders.test.js  # upstream Docker installer is not part of local MC
+docker-installer-registry-literal.test.js  # upstream Docker installer is not part of local MC
+docker-installer-restart.test.js  # upstream Docker installer is not part of local MC
+docker-installer-volume-update.test.js  # upstream Docker installer is not part of local MC
+
+test-offline-update-source.js  # upstream hosted remote-device update flow is archived
+ test-realtime-health-telemetry.js  # upstream remote-device health telemetry is archived
+ test-redact.js  # upstream remote-device diagnostics redaction module is archived
+ test-release-alpha-promotion.js  # upstream hosted release pipeline is archived
+ test-root-mcpb-manifest.js  # upstream MCPB packaging is not part of MC
+ test-strip-null-bytes.js  # upstream remote-channel module is archived
+integration/remote-device-restart.js  # upstream hosted remote-device restart flow is archived
+integration/remote-report-upload.js  # upstream hosted remote-device report upload is archived
+repro/test-exit-after-fetch.js  # upstream device exit path depends on the archived remote-device service
+repro/test-release-packages-load-telemetry.js  # upstream release package telemetry test depends on archived remote transport

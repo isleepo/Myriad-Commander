@@ -1,0 +1,301 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+
+ROOT="$HOME/Myriad_Commander"
+STATE="$HOME/.myriad-commander"
+TOKEN_FILE="$STATE/http-mcp-token"
+PUBLIC_URL_FILE="$STATE/public-mcp-url"
+SERVER_PID_FILE="$STATE/http-mcp.pid"
+RELAY_PID_FILE="$STATE/relay-agent.pid"
+TUNNEL_PID_FILE="$STATE/cloudflared.pid"
+SUPERVISOR_PID_FILE="$STATE/supervisor.pid"
+SUPERVISOR_LOG="$STATE/supervisor.log"
+SUPERVISOR_STOP_FILE="$STATE/supervisor.stop"
+SERVER_LOG="$STATE/http-mcp.log"
+RELAY_LOG="$STATE/relay-agent.log"
+TUNNEL_LOG="$STATE/cloudflared.log"
+PORT="${MYRIAD_MCP_PORT:-8765}"
+WORKER_BASE="${MYRIAD_MCP_PUBLIC_URL:-https://myriad.xm9625362.workers.dev}"
+WORKER_BASE="${WORKER_BASE%/}"
+AGENT_URL="${WORKER_BASE/https:/wss:}/agent"
+LOCAL_URL="http://127.0.0.1:${PORT}"
+mkdir -p "$STATE"
+chmod 700 "$STATE"
+
+alive() { [[ -n "${1:-}" ]] && kill -0 "$1" 2>/dev/null; }
+read_pid() { [[ -f "$1" ]] && cat "$1" || true; }
+
+kill_existing_server() {
+  local pids pid
+  pids="$(pgrep -f '^node dist/index.js serve$' || true)"
+  for pid in $pids; do kill "$pid" 2>/dev/null || true; done
+  for _ in $(seq 1 20); do
+    pids="$(pgrep -f '^node dist/index.js serve$' || true)"
+    [[ -z "$pids" ]] && return 0
+    sleep 0.2
+  done
+  for pid in $pids; do kill -9 "$pid" 2>/dev/null || true; done
+}
+
+stop_quick_tunnel() {
+  local pid pids
+  pid="$(read_pid "$TUNNEL_PID_FILE")"
+  if alive "$pid"; then kill "$pid" 2>/dev/null || true; fi
+  pids="$(pgrep -f '^cloudflared tunnel .*--url http://127\.0\.0\.1:'"$PORT" || true)"
+  for pid in $pids; do kill "$pid" 2>/dev/null || true; done
+  rm -f "$TUNNEL_PID_FILE"
+}
+
+stop_relay_agent() {
+  local pid pids
+  pid="$(read_pid "$RELAY_PID_FILE")"
+  if alive "$pid"; then kill "$pid" 2>/dev/null || true; fi
+  pids="$(pgrep -f '^node dist/relay/agent-main.js$' || true)"
+  for pid in $pids; do kill "$pid" 2>/dev/null || true; done
+  rm -f "$RELAY_PID_FILE"
+}
+
+start_server() {
+  local pid status previous_url
+  if [[ ! -s "$TOKEN_FILE" ]]; then umask 077; openssl rand -hex 32 > "$TOKEN_FILE"; fi
+  chmod 600 "$TOKEN_FILE"
+  pid="$(read_pid "$SERVER_PID_FILE")"
+  previous_url="$(cat "$PUBLIC_URL_FILE" 2>/dev/null || true)"
+  if alive "$pid" && [[ "$previous_url" == "$WORKER_BASE" ]]; then
+    status="$(curl --max-time 2 -sS -o /dev/null -w '%{http_code}' "$LOCAL_URL/.well-known/oauth-authorization-server" 2>/dev/null || true)"
+    [[ "$status" == "200" ]] && return
+  fi
+  if alive "$pid"; then kill "$pid" 2>/dev/null || true; sleep 0.5; fi
+  kill_existing_server
+  printf '%s' "$WORKER_BASE" > "$PUBLIC_URL_FILE"
+  chmod 600 "$PUBLIC_URL_FILE"
+  (
+    cd "$ROOT"
+    MYRIAD_MCP_TOKEN="$(cat "$TOKEN_FILE")" \
+    MYRIAD_MCP_PUBLIC_URL="$WORKER_BASE" \
+    MYRIAD_MCP_HOST=127.0.0.1 \
+    MYRIAD_MCP_PORT="$PORT" \
+      nohup node dist/index.js serve >> "$SERVER_LOG" 2>&1 </dev/null &
+    echo $! > "$SERVER_PID_FILE"
+  )
+  for _ in $(seq 1 30); do
+    pid="$(read_pid "$SERVER_PID_FILE")"
+    if ! alive "$pid"; then break; fi
+    status="$(curl --max-time 2 -sS -o /dev/null -w '%{http_code}' "$LOCAL_URL/.well-known/oauth-authorization-server" 2>/dev/null || true)"
+    [[ "$status" == "200" ]] && return
+    sleep 1
+  done
+  echo "ERROR: MC's local OAuth discovery endpoint did not become ready. Check $SERVER_LOG" >&2
+  return 1
+}
+
+worker_health() {
+  curl --connect-timeout 5 --max-time 10 -fsS "$WORKER_BASE/health" 2>/dev/null || true
+}
+
+start_relay_agent() {
+  local pid health
+  [[ -s "$STATE/relay-secret" ]] || { echo "ERROR: Missing relay secret at $STATE/relay-secret" >&2; return 1; }
+  [[ -f "$ROOT/dist/relay/agent-main.js" ]] || { echo "ERROR: Relay agent build missing. Run: cd $ROOT && npm run build" >&2; return 1; }
+  pid="$(read_pid "$RELAY_PID_FILE")"
+  health="$(worker_health)"
+  if alive "$pid" && [[ "$health" == *'"agentConnected":true'* ]]; then
+    echo "Private relay: already connected."
+    return
+  fi
+  if alive "$pid"; then kill "$pid" 2>/dev/null || true; sleep 1; fi
+  stop_relay_agent
+  (
+    cd "$ROOT"
+    MYRIAD_RELAY_AGENT_URL="$AGENT_URL" \
+    MYRIAD_RELAY_SECRET="$(cat "$STATE/relay-secret")" \
+    MYRIAD_RELAY_LOCAL_ORIGIN="$LOCAL_URL" \
+      nohup node dist/relay/agent-main.js >> "$RELAY_LOG" 2>&1 </dev/null &
+    echo $! > "$RELAY_PID_FILE"
+  )
+  for _ in $(seq 1 45); do
+    pid="$(read_pid "$RELAY_PID_FILE")"
+    if ! alive "$pid"; then
+      echo "ERROR: Relay agent exited. Check $RELAY_LOG" >&2
+      tail -n 30 "$RELAY_LOG" 2>/dev/null || true
+      return 1
+    fi
+    health="$(worker_health)"
+    if [[ "$health" == *'"agentConnected":true'* ]]; then
+      echo "Private relay: connected to Cloudflare Worker."
+      return
+    fi
+    sleep 1
+  done
+  echo "ERROR: Relay agent did not register with the Worker within 45 seconds." >&2
+  echo "Worker health: ${health:-unavailable}"
+  echo "Relay log: $RELAY_LOG"
+  return 1
+}
+
+start_supervisor() {
+  local pid
+  rm -f "$SUPERVISOR_STOP_FILE"
+  pid="$(read_pid "$SUPERVISOR_PID_FILE")"
+  if alive "$pid"; then
+    echo "Background supervisor: already running."
+    return
+  fi
+  (
+    nohup "$ROOT/scripts/termux/mcmd" supervise >> "$SUPERVISOR_LOG" 2>&1 </dev/null &
+    echo $! > "$SUPERVISOR_PID_FILE"
+  )
+  sleep 0.2
+  pid="$(read_pid "$SUPERVISOR_PID_FILE")"
+  if alive "$pid"; then
+    echo "Background supervisor: running (PID $pid)."
+  else
+    echo "WARNING: background supervisor did not stay running; check $SUPERVISOR_LOG" >&2
+  fi
+}
+
+stop_supervisor() {
+  local pid
+  : > "$SUPERVISOR_STOP_FILE"
+  pid="$(read_pid "$SUPERVISOR_PID_FILE")"
+  if alive "$pid"; then
+    kill "$pid" 2>/dev/null || true
+    for _ in $(seq 1 20); do
+      alive "$pid" || break
+      sleep 0.1
+    done
+  fi
+  rm -f "$SUPERVISOR_PID_FILE" "$SUPERVISOR_STOP_FILE"
+}
+
+supervise_loop() {
+  local server_pid local_status relay_pid health relay_misses=0
+  trap 'exit 0' INT TERM
+  echo "MC supervisor started. Server checks: 15s. Relay recovery grace: 60s."
+  while [[ ! -e "$SUPERVISOR_STOP_FILE" ]]; do
+    server_pid="$(read_pid "$SERVER_PID_FILE")"
+    local_status="$(curl --connect-timeout 2 --max-time 4 -sS -o /dev/null -w '%{http_code}' "$LOCAL_URL/.well-known/oauth-authorization-server" 2>/dev/null || true)"
+    if ! alive "$server_pid" || [[ "$local_status" != "200" ]]; then
+      echo "$(date -Iseconds) MCP unhealthy (pid=${server_pid:-missing}, HTTP=${local_status:-none}); attempting recovery."
+      if start_server; then
+        echo "$(date -Iseconds) MCP recovery check completed."
+      else
+        echo "$(date -Iseconds) MCP recovery attempt failed; will retry."
+      fi
+    fi
+
+    relay_pid="$(read_pid "$RELAY_PID_FILE")"
+    health="$(worker_health)"
+    if ! alive "$relay_pid"; then
+      echo "$(date -Iseconds) Relay agent process missing; restarting it."
+      if start_relay_agent; then relay_misses=0; else echo "$(date -Iseconds) Relay restart attempt failed."; fi
+    elif [[ "$health" == *'"status":"ok"'* && "$health" == *'"agentConnected":true'* ]]; then
+      relay_misses=0
+    elif [[ "$health" == *'"status":"ok"'* && "$health" == *'"agentConnected":false'* ]]; then
+      relay_misses=$((relay_misses + 1))
+      echo "$(date -Iseconds) Worker reports relay disconnected (${relay_misses}/4); allowing its own reconnect loop."
+      if (( relay_misses >= 4 )); then
+        echo "$(date -Iseconds) Relay failed to recover within grace period; restarting agent process."
+        if start_relay_agent; then relay_misses=0; else echo "$(date -Iseconds) Relay restart attempt failed."; fi
+      fi
+    else
+      # A Worker/network outage is not proof that the local relay process is dead.
+      echo "$(date -Iseconds) Worker health unavailable; leaving live relay process alone."
+    fi
+    sleep 15
+  done
+  echo "MC supervisor stopped."
+}
+
+start_worker_mode() {
+  [[ -f "$ROOT/dist/index.js" ]] || { echo "ERROR: MC build missing. Run: cd $ROOT && npm run build" >&2; exit 1; }
+  stop_quick_tunnel
+  if command -v termux-wake-lock >/dev/null 2>&1; then termux-wake-lock >/dev/null 2>&1 || true; fi
+  start_server
+  start_relay_agent
+  start_supervisor
+  local endpoint="${WORKER_BASE}/mcp"
+  echo
+  echo "  MYRIAD COMMANDER — PRIVATE WORKER RELAY"
+  echo "  --------------------------------------"
+  echo "  MCP endpoint: $endpoint"
+  echo "  Relay: Cloudflare Worker + Durable Object WebSocket"
+  echo "  Device agent: connected"
+  echo "  Quick Tunnels: disabled"
+  echo "  Authentication: OAuth 2.1 + PKCE"
+  if command -v termux-clipboard-set >/dev/null 2>&1; then
+    printf '%s' "$endpoint" | termux-clipboard-set
+    echo "  Endpoint copied to Android clipboard."
+  fi
+  echo "  Keep Termux allowed to run in the background."
+}
+
+case "${1:-start}" in
+  start|quick)
+    start_worker_mode
+    ;;
+  status)
+    pid="$(read_pid "$SERVER_PID_FILE")"
+    if alive "$pid"; then
+      local_status="$(curl --max-time 2 -sS -o /dev/null -w '%{http_code}' "$LOCAL_URL/.well-known/oauth-authorization-server" 2>/dev/null || true)"
+      [[ "$local_status" == "200" ]] && echo "Local MCP: running (HTTP 200)" || echo "Local MCP: process running, endpoint unhealthy"
+    else
+      echo "Local MCP: stopped"
+    fi
+    pid="$(read_pid "$RELAY_PID_FILE")"
+    if alive "$pid"; then echo "Relay agent process: running"; else echo "Relay agent process: stopped"; fi
+    pid="$(read_pid "$SUPERVISOR_PID_FILE")"
+    if alive "$pid"; then echo "Background supervisor: running (PID $pid)"; else echo "Background supervisor: stopped"; fi
+    echo "Worker health: $(worker_health)"
+    echo "MCP endpoint: $WORKER_BASE/mcp"
+    if pgrep -f '^cloudflared tunnel .*--url http://127\.0\.0\.1:'"$PORT" >/dev/null 2>&1; then
+      echo "WARNING: obsolete Cloudflare Quick Tunnel process is still running."
+    else
+      echo "Quick Tunnels: not running"
+    fi
+    ;;
+  token)
+    [[ -s "$TOKEN_FILE" ]] || { echo 'No token exists yet. Run: mcmd start' >&2; exit 1; }
+    cat "$TOKEN_FILE"
+    ;;
+  logs)
+    echo '--- MC supervisor (last 60 lines) ---'
+    tail -n 60 "$SUPERVISOR_LOG" 2>/dev/null || true
+    echo '--- MC server (last 40 lines) ---'
+    tail -n 40 "$SERVER_LOG" 2>/dev/null || true
+    echo '--- Private relay agent (last 60 lines) ---'
+    tail -n 60 "$RELAY_LOG" 2>/dev/null || true
+    ;;
+  restart)
+    stop_supervisor
+    stop_relay_agent
+    pid="$(read_pid "$SERVER_PID_FILE")"
+    if alive "$pid"; then kill "$pid" 2>/dev/null || true; fi
+    rm -f "$SERVER_PID_FILE"
+    kill_existing_server
+    start_worker_mode
+    ;;
+  stop)
+    stop_supervisor
+    stop_relay_agent
+    stop_quick_tunnel
+    pid="$(read_pid "$SERVER_PID_FILE")"
+    if alive "$pid"; then kill "$pid" 2>/dev/null || true; fi
+    rm -f "$SERVER_PID_FILE"
+    kill_existing_server
+    if command -v termux-wake-unlock >/dev/null 2>&1; then termux-wake-unlock >/dev/null 2>&1 || true; fi
+    echo 'MC server and private relay agent stopped.'
+    ;;
+  supervise)
+    supervise_loop
+    ;;
+  stdio)
+    cd "$ROOT"
+    shift
+    exec node dist/index.js "$@"
+    ;;
+  *)
+    echo 'Usage: mcmd [start|restart|status|logs|stop|token|stdio]' >&2
+    exit 2
+    ;;
+esac

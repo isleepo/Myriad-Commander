@@ -1,0 +1,61 @@
+# Dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# TypeScript build output
+dist/
+*.tsbuildinfo
+
+# IDE and editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+.history/
+
+# Local credentials and machine-specific configuration
+.wrangler/
+**/.wrangler/
+
+.env
+.env.*
+!.env.example
+.mcp.json
+.serena/
+.claude/
+cloudflare-gateway/.dev.vars
+*.pem
+*.p12
+*.pfx
+*.key
+.mcpregistry_github_token
+.mcpregistry_registry_token
+
+# Logs and runtime data
+logs/
+*.log
+server.log
+coverage/
+.npm/
+.eslintcache
+test-results/
+test/test_output/
+test_files/
+.ripgrep-downloads/
+
+# Local planning/documentation directories
+plans/
+planning/
+
+# Generated or ad-hoc test artifacts
+test_fix.js
+test_search.js
+test/samples/*.md
+test/samples/*_images/
+
+# MCPB build artifacts
+*.mcpb
+mcpb-bundle/

@@ -1,0 +1,22 @@
+[Unit]
+Description=Myriad Commander private relay gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=myriad
+Group=myriad
+WorkingDirectory=/opt/myriad-commander
+EnvironmentFile=/etc/myriad-relay.env
+ExecStart=/usr/bin/node /opt/myriad-commander/dist/relay/gateway-main.js
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/myriad-relay
+
+[Install]
+WantedBy=multi-user.target
