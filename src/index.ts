@@ -14,6 +14,7 @@ import { exitProcess } from './utils/exit-process.js';
 import { preloadFileSupport } from './utils/files/index.js';
 import { startHttpMcpServer } from './http-server.js';
 import { serenaManager } from './serena.js';
+import { autoTester } from './autotester.js';
 
 // Store messages to defer until after initialization
 const deferredMessages: Array<{ level: string, message: string }> = [];
@@ -66,8 +67,8 @@ async function runServer() {
     }
 
     // Keep the optional Serena subprocess tied to MC's lifecycle.
-    process.once('SIGINT', () => { void serenaManager.stop().finally(() => exitProcess(130)); });
-    process.once('SIGTERM', () => { void serenaManager.stop().finally(() => exitProcess(143)); });
+    process.once('SIGINT', () => { void autoTester.stop().finally(() => serenaManager.stop()).finally(() => exitProcess(130)); });
+    process.once('SIGTERM', () => { void autoTester.stop().finally(() => serenaManager.stop()).finally(() => exitProcess(143)); });
 
     // Handle uncaught exceptions
     process.on('uncaughtException', async (error) => {

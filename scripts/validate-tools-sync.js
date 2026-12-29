@@ -136,7 +136,7 @@ async function extractToolsFromServer() {
           // Serena's proxied tool set is discovered dynamically from the installed
           // Serena version. Validate MC's stable bridge controls here; Serena tools
           // are validated by the Serena bridge integration tests.
-          const stableSerenaTools = new Set(['serena_status', 'serena_restart', 'serena_stop']);
+          const stableSerenaTools = new Set(['serena_status', 'serena_restart', 'serena_stop', 'serena_timer_heartbeat']);
           const tools = message.result.tools.map((tool) => tool.name)
             .filter((name) => Boolean(name) && (!name.startsWith('serena_') || stableSerenaTools.has(name)))
             .sort();

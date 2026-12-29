@@ -33,7 +33,7 @@ test('private relay authenticates its device and forwards concurrent HTTP reques
     req.on('data', chunk => chunks.push(chunk));
     req.on('end', () => {
       res.writeHead(202, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ method: req.method, url: req.url, body: Buffer.concat(chunks).toString(), marker: req.headers['x-relay-marker'] }));
+      res.end(JSON.stringify({ method: req.method, url: req.url, body: Buffer.concat(chunks).toString(), marker: req.headers['x-relay-marker'], authorization: req.headers.authorization }));
     });
   });
   await new Promise(resolve => local.listen(localPort, '127.0.0.1', resolve));
@@ -43,8 +43,8 @@ test('private relay authenticates its device and forwards concurrent HTTP reques
   const gateway = startRelayGateway();
   await new Promise(resolve => gateway.listening ? resolve() : gateway.once('listening', resolve));
   const agentModule = pathToFileURL(path.join(projectRoot, 'dist/relay/agent.js')).href;
-  const agentCode = `import { runRelayAgent } from '${agentModule}'; void runRelayAgent({relayUrl:'ws://127.0.0.1:${relayPort}/agent',secret:process.env.TEST_RELAY_SECRET,localOrigin:'http://127.0.0.1:${localPort}',reconnectMinMs:100,reconnectMaxMs:500});`;
-  const agent = spawn(process.execPath, ['--input-type=module', '-e', agentCode], { cwd: projectRoot, env: { ...process.env, TEST_RELAY_SECRET: secret }, stdio: 'ignore' });
+  const agentCode = `import { runRelayAgent } from '${agentModule}'; void runRelayAgent({relayUrl:'ws://127.0.0.1:${relayPort}/agent',secret:process.env.TEST_RELAY_SECRET,localOrigin:'http://127.0.0.1:${localPort}',localAuthorization:process.env.TEST_LOCAL_AUTH,reconnectMinMs:100,reconnectMaxMs:500});`;
+  const agent = spawn(process.execPath, ['--input-type=module', '-e', agentCode], { cwd: projectRoot, env: { ...process.env, TEST_RELAY_SECRET: secret, TEST_LOCAL_AUTH: 'chromebook-internal-token' }, stdio: 'ignore' });
   try {
     let connected = false;
     for (let i = 0; i < 60; i++) {
@@ -61,6 +61,7 @@ test('private relay authenticates its device and forwards concurrent HTTP reques
     assert.deepEqual(requests.map(r => r.status), [202, 202, 202]);
     assert.deepEqual(requests.map(r => r.data.body), ['alpha', 'beta', 'gamma']);
     assert.deepEqual(requests.map(r => r.data.marker), ['alpha', 'beta', 'gamma']);
+    assert.deepEqual(requests.map(r => r.data.authorization), ['Bearer chromebook-internal-token', 'Bearer chromebook-internal-token', 'Bearer chromebook-internal-token']);
     assert.deepEqual(requests.map(r => r.data.url), ['/mcp?item=0', '/mcp?item=1', '/mcp?item=2']);
     const streamResponse = await fetch('http://127.0.0.1:' + relayPort + '/stream');
     assert.equal(streamResponse.headers.get('content-type'), 'text/event-stream');

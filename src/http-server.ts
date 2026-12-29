@@ -122,6 +122,17 @@ export async function startHttpMcpServer(): Promise<HttpServer> {
     approvalAttempts.delete(ip);
   });
 
+  // Record OAuth endpoint outcomes without logging codes, tokens, client IDs, or request bodies.
+  app.use((request: Request, response: Response, next: () => void) => {
+    const path = request.path;
+    if (!['/authorize', '/token', '/register', '/revoke'].includes(path)) { next(); return; }
+    const startedAt = Date.now();
+    response.on('finish', () => {
+      logger.info('[oauth-http] method=' + request.method + ' path=' + path + ' status=' + response.statusCode + ' durationMs=' + (Date.now() - startedAt) + ' contentType=' + (request.headers['content-type'] || 'missing'));
+    });
+    next();
+  });
+
   app.use(mcpAuthRouter({
     provider: oauth,
     issuerUrl,

@@ -196,6 +196,57 @@ export const GetAgentTaskArgsSchema = z.object({ taskId: z.string().min(1) });
 export const CancelAgentTaskArgsSchema = z.object({ taskId: z.string().min(1) });
 export const ListAgentTasksArgsSchema = z.object({});
 
+const NexusSessionStateSchema = z.enum(['available', 'working', 'waiting', 'paused', 'interrupted', 'completed']);
+export const NexusRegisterSessionArgsSchema = z.object({
+  displayName: z.string().min(1).max(64).optional(),
+  role: z.string().max(120).optional(),
+  project: z.string().max(500).optional(),
+});
+export const NexusListSessionsArgsSchema = z.object({});
+export const NexusUpdateSessionArgsSchema = z.object({
+  sessionId: z.string().uuid(),
+  state: NexusSessionStateSchema.optional(),
+  activity: z.string().min(1).max(500).optional(),
+  task: z.string().max(500).nullable().optional(),
+});
+export const NexusSendMessageArgsSchema = z.object({
+  from: z.string().uuid(),
+  to: z.string().uuid(),
+  text: z.string().min(1).max(20000),
+});
+export const NexusSendReplyArgsSchema = z.object({
+  sessionId: z.string().uuid(),
+  text: z.string().min(1).max(20000),
+});
+export const NexusCheckInboxArgsSchema = z.object({
+  sessionId: z.string().uuid(),
+  after: z.number().nonnegative().optional(),
+  markRead: z.boolean().optional(),
+});
+export const NexusHeartbeatArgsSchema = z.object({
+  sessionId: z.string().uuid(),
+  after: z.number().nonnegative().optional(),
+});
+export const SerenaTimerHeartbeatArgsSchema = z.object({
+  action: z.enum(['start', 'heartbeat', 'status', 'stop']),
+  durationMinutes: z.number().int().min(1).max(1440).optional(),
+  timerId: z.string().uuid().optional(),
+  task: z.string().max(500).optional(),
+});
+export const NexusAcknowledgeMessageArgsSchema = z.object({
+  sessionId: z.string().uuid(),
+  messageId: z.string().uuid(),
+});
+export const NexusSaveCheckpointArgsSchema = z.object({
+  sessionId: z.string().uuid(),
+  summary: z.string().min(1).max(4000),
+  remaining: z.string().max(2000).optional(),
+});
+export const NexusRenameSessionArgsSchema = z.object({
+  sessionId: z.string().uuid(),
+  displayName: z.string().min(1).max(64),
+});
+
 // Project intelligence
 export const InspectProjectArgsSchema = z.object({
   root: z.string().optional(),
@@ -257,6 +308,18 @@ export const GetRecentToolCallsArgsSchema = z.object({
   since: z.string().datetime().optional(),
 });
 
+
+export const AutoTesterStartArgsSchema = z.object({
+  root: z.string().min(1),
+  debounceMs: z.number().int().min(150).max(10_000).optional(),
+  command: z.array(z.string().min(1)).min(1).max(32).optional(),
+});
+export const AutoTesterStopArgsSchema = z.object({});
+export const AutoTesterStatusArgsSchema = z.object({});
+export const AutoTesterResultsArgsSchema = z.object({
+  limit: z.number().int().min(1).max(20).optional().default(5),
+});
+
 export const TrackUiEventArgsSchema = z.object({
   event: z.string().min(1).max(80),
   component: z.string().optional().default('file_preview'),
@@ -268,7 +331,36 @@ export const TrackUiEventArgsSchema = z.object({
  * about parameters a caller sent that the tool does not support. Keep in sync
  * with the tool definitions in server.ts.
  */
+export const ResearchMemoryArgsSchema = z.object({
+  action: z.enum(['query', 'stats', 'refresh']),
+  question: z.string().max(2000).optional(),
+  limit: z.number().int().min(1).max(30).optional(),
+  root: z.string().optional(),
+}).refine((value) => value.action !== 'query' || Boolean(value.question?.trim()), {
+  message: 'question is required when action is query',
+  path: ['question'],
+});
+export const ResearchSourceBatchArgsSchema = z.object({
+  root: z.string().min(1),
+  paths: z.array(z.string().min(1)).min(1).max(30),
+  find: z.array(z.string().min(1)).max(30).optional(),
+  symbols: z.array(z.string().min(1)).max(30).optional(),
+  maxLines: z.number().int().min(10).max(300).optional(),
+}).refine((value) => Boolean(value.find?.length || value.symbols?.length), {
+  message: 'At least one find term or Python symbol is required',
+});
+export const ResearchValidateArgsSchema = z.object({
+  root: z.string().optional(),
+});
+
 export const toolArgSchemas: Record<string, z.ZodTypeAny> = {
+  autotester_start: AutoTesterStartArgsSchema,
+  autotester_stop: AutoTesterStopArgsSchema,
+  autotester_status: AutoTesterStatusArgsSchema,
+  autotester_results: AutoTesterResultsArgsSchema,
+  research_memory: ResearchMemoryArgsSchema,
+  research_source_batch: ResearchSourceBatchArgsSchema,
+  research_validate: ResearchValidateArgsSchema,
   get_config: GetConfigArgsSchema,
   set_config_value: SetConfigValueArgsSchema,
   read_file: ReadFileArgsSchema,
@@ -297,6 +389,17 @@ export const toolArgSchemas: Record<string, z.ZodTypeAny> = {
   run_agent_review: RunAgentReviewArgsSchema,
   get_agent_task: GetAgentTaskArgsSchema,
   list_agent_tasks: ListAgentTasksArgsSchema,
+  nexus_register_session: NexusRegisterSessionArgsSchema,
+  nexus_list_sessions: NexusListSessionsArgsSchema,
+  nexus_update_session: NexusUpdateSessionArgsSchema,
+  nexus_send_message: NexusSendMessageArgsSchema,
+  nexus_send_reply: NexusSendReplyArgsSchema,
+  nexus_check_inbox: NexusCheckInboxArgsSchema,
+  nexus_heartbeat: NexusHeartbeatArgsSchema,
+  serena_timer_heartbeat: SerenaTimerHeartbeatArgsSchema,
+  nexus_acknowledge_message: NexusAcknowledgeMessageArgsSchema,
+  nexus_save_checkpoint: NexusSaveCheckpointArgsSchema,
+  nexus_rename_session: NexusRenameSessionArgsSchema,
   cancel_agent_task: CancelAgentTaskArgsSchema,
   get_recent_tool_calls: GetRecentToolCallsArgsSchema,
   give_feedback_to_myriad_commander: GiveFeedbackArgsSchema,

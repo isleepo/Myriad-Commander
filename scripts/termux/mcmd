@@ -11,15 +11,22 @@ TUNNEL_PID_FILE="$STATE/cloudflared.pid"
 SUPERVISOR_PID_FILE="$STATE/supervisor.pid"
 SUPERVISOR_LOG="$STATE/supervisor.log"
 SUPERVISOR_STOP_FILE="$STATE/supervisor.stop"
+RELAY_DISABLED_FILE="$STATE/relay.disabled"
 SERVER_LOG="$STATE/http-mcp.log"
 RELAY_LOG="$STATE/relay-agent.log"
 TUNNEL_LOG="$STATE/cloudflared.log"
 PORT="${MYRIAD_MCP_PORT:-8765}"
 WORKER_BASE="${MYRIAD_MCP_PUBLIC_URL:-https://myriad.xm9625362.workers.dev}"
 WORKER_BASE="${WORKER_BASE%/}"
-AGENT_URL="${WORKER_BASE/https:/wss:}/agent"
+DEVICE_ID="phone"
+AGENT_URL="${WORKER_BASE/https:/wss:}/agent?device=${DEVICE_ID}"
 LOCAL_URL="http://127.0.0.1:${PORT}"
-CALLER_DIR="$PWD"
+if [[ "${1:-menu}" == "menu" || "${1:-menu}" == "ui" ]]; then
+  [[ -f "$ROOT/dist/terminal-ui/menu.js" ]] || { echo "ERROR: MC main menu build missing. Run: cd $ROOT && npm run build" >&2; exit 1; }
+  cd "$ROOT"
+  exec node dist/terminal-ui/menu.js
+fi
+
 mkdir -p "$STATE"
 chmod 700 "$STATE"
 
@@ -96,11 +103,15 @@ worker_health() {
 
 start_relay_agent() {
   local pid health
+  if [[ -e "$RELAY_DISABLED_FILE" ]]; then
+    echo "Private relay: disabled on this device (relay.disabled is set)."
+    return 0
+  fi
   [[ -s "$STATE/relay-secret" ]] || { echo "ERROR: Missing relay secret at $STATE/relay-secret" >&2; return 1; }
   [[ -f "$ROOT/dist/relay/agent-main.js" ]] || { echo "ERROR: Relay agent build missing. Run: cd $ROOT && npm run build" >&2; return 1; }
   pid="$(read_pid "$RELAY_PID_FILE")"
   health="$(worker_health)"
-  if alive "$pid" && [[ "$health" == *'"agentConnected":true'* ]]; then
+  if alive "$pid" && [[ "$health" == *'"phone":true'* ]]; then
     echo "Private relay: already connected."
     return
   fi
@@ -122,7 +133,7 @@ start_relay_agent() {
       return 1
     fi
     health="$(worker_health)"
-    if [[ "$health" == *'"agentConnected":true'* ]]; then
+    if [[ "$health" == *'"phone":true'* ]]; then
       echo "Private relay: connected to Cloudflare Worker."
       return
     fi
@@ -187,7 +198,12 @@ supervise_loop() {
 
     relay_pid="$(read_pid "$RELAY_PID_FILE")"
     health="$(worker_health)"
-    if ! alive "$relay_pid"; then
+    if [[ -e "$RELAY_DISABLED_FILE" ]]; then
+      if alive "$relay_pid"; then
+        echo "$(date -Iseconds) Relay disabled by local ownership setting; stopping agent."
+        stop_relay_agent
+      fi
+    elif ! alive "$relay_pid"; then
       echo "$(date -Iseconds) Relay agent process missing; restarting it."
       if start_relay_agent; then relay_misses=0; else echo "$(date -Iseconds) Relay restart attempt failed."; fi
     elif [[ "$health" == *'"status":"ok"'* && "$health" == *'"agentConnected":true'* ]]; then
@@ -221,21 +237,48 @@ start_worker_mode() {
   echo "  --------------------------------------"
   echo "  MCP endpoint: $endpoint"
   echo "  Relay: Cloudflare Worker + Durable Object WebSocket"
-  echo "  Device agent: connected"
+  if [[ -e "$RELAY_DISABLED_FILE" ]]; then
+    echo "  Device agent: disabled (relay ownership off)"
+  else
+    echo "  Device agent: connected"
+  fi
   echo "  Quick Tunnels: disabled"
   echo "  Authentication: OAuth 2.1 + PKCE"
   echo "  Keep Termux allowed to run in the background."
 }
 
-case "${1:-start}" in
+case "${1:-menu}" in
+  menu|ui)
+    [[ -f "$ROOT/dist/terminal-ui/menu.js" ]] || { echo "ERROR: MC main menu build missing. Run: cd $ROOT && npm run build" >&2; exit 1; }
+    cd "$ROOT"
+    exec node dist/terminal-ui/menu.js
+    ;;
+  nexus)
+    [[ -f "$ROOT/dist/terminal-ui/nexus.js" ]] || { echo "ERROR: MC Nexus UI build missing. Run: cd $ROOT && npm run build" >&2; exit 1; }
+    cd "$ROOT"
+    exec node dist/terminal-ui/nexus.js
+    ;;
   start|quick)
     start_worker_mode
     ;;
-  ui)
-    workspace="$CALLER_DIR"
-    if [[ $# -ge 2 && "${2:-}" != -* ]]; then workspace="$2"; shift 2; else shift; fi
-    cd "$ROOT"
-    exec node dist/terminal-ui/index.js --root "$workspace" "$@"
+  relay-stop)
+    touch "$RELAY_DISABLED_FILE"
+    chmod 600 "$RELAY_DISABLED_FILE"
+    stop_relay_agent
+    echo "Private relay disabled on this device. Local MCP server was left running."
+    ;;
+  relay-start)
+    rm -f "$RELAY_DISABLED_FILE"
+    start_relay_agent
+    ;;
+  menu-status)
+    # Fast, local-only liveness probe for the interactive menu. Avoid network calls here.
+    pid="$(read_pid "$SERVER_PID_FILE")"
+    if alive "$pid"; then echo "Local MCP: process running"; else echo "Local MCP: stopped"; fi
+    pid="$(read_pid "$RELAY_PID_FILE")"
+    if alive "$pid"; then echo "Relay agent process: running"; else echo "Relay agent process: stopped"; fi
+    pid="$(read_pid "$SUPERVISOR_PID_FILE")"
+    if alive "$pid"; then echo "Background supervisor: running"; else echo "Background supervisor: stopped"; fi
     ;;
   status)
     pid="$(read_pid "$SERVER_PID_FILE")"
@@ -249,6 +292,7 @@ case "${1:-start}" in
     if alive "$pid"; then echo "Relay agent process: running"; else echo "Relay agent process: stopped"; fi
     pid="$(read_pid "$SUPERVISOR_PID_FILE")"
     if alive "$pid"; then echo "Background supervisor: running (PID $pid)"; else echo "Background supervisor: stopped"; fi
+    if [[ -e "$RELAY_DISABLED_FILE" ]]; then echo "Relay ownership: disabled on this device"; else echo "Relay ownership: enabled on this device"; fi
     echo "Worker health: $(worker_health)"
     echo "MCP endpoint: $WORKER_BASE/mcp"
     if pgrep -f '^cloudflared tunnel .*--url http://127\.0\.0\.1:'"$PORT" >/dev/null 2>&1; then
@@ -298,7 +342,7 @@ case "${1:-start}" in
     exec node dist/index.js "$@"
     ;;
   *)
-    echo 'Usage: mcmd [start|restart|status|logs|stop|token|stdio|ui [project-path]]' >&2
+    echo 'Usage: mcmd [menu|start|restart|status|logs|stop|relay-start|relay-stop|token|stdio]' >&2
     exit 2
     ;;
 esac

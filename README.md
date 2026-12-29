@@ -20,6 +20,7 @@ Myriad Commander (MC) is an MCP server for filesystem operations, terminal sessi
 - A separate ~/.myriad-commander/ configuration directory.
 - Myriad-specific MCP identity and CLI command.
 - inspect_project for repository structure, manifests, dependencies, scripts, and Git status.
+- research_memory, research_source_batch, and research_validate expose the curated project-memory retrieval, bounded source evidence batching, and integrity validation helpers directly as MCP tools. The default memory root is ~/project_memory and is subject to MC's allowedDirectories policy; set MYRIAD_PYTHON if Python is not named python.
 - list_agent_runtimes for local Claude Code, Codex, Gemini CLI, and OpenCode discovery.
 - run_agent_review plus task polling/cancellation tools for parallel, read-only AI reviews.
 - Native Serena MCP bridge: MC manages Serena as a child MCP server in Debian proot on Termux and exposes Serena's semantic tools with the `serena_` prefix. Includes status/restart/stop controls and automatic subprocess cleanup.
@@ -117,13 +118,7 @@ On Termux, install the one-command remote launcher from the project root:
 npm run termux:install-launcher
 ```
 
-Then start Myriad Commander remote access with:
-
-```bash
-mcmd
-```
-
-`mcmd` starts the loopback MCP server and a Cloudflare Quick Tunnel directly to it, waits for the public OAuth discovery endpoint to return HTTP 200, then prints and copies the MCP endpoint. No external server or relay configuration is needed. Quick Tunnel hostnames are temporary and can take several minutes to appear in DNS; the launcher checks reachability instead of claiming success merely because cloudflared started. OAuth client registrations and hashed access/refresh token records persist in `~/.myriad-commander/oauth-store.json` with owner-only permissions; raw OAuth tokens are not written to that file.
+Bare `mcmd` opens the MC main menu. Choose Nexus — GPT Chats, External Agents, or Tools; closing a section returns to the main menu. `mcmd nexus` opens the chat selector directly. Run `mcmd start` to start the background MCP server and relay without opening the interface; if `mcmd relay-stop` has disabled relay ownership on this device, the local server starts without reconnecting the relay.
 
 In ChatGPT, create the custom MCP connection with **OAuth** authentication (not a static bearer/API-key setting). On the first connection, review the requested access and tap **Approve connection**. MC remembers that client for future reconnects; no local key is needed.
 
@@ -131,22 +126,31 @@ Other commands:
 
 ```bash
 mcmd status
-mcmd restart    # Reload MC while preserving the active tunnel URL
-mcmd token       # Legacy bearer token for local/older clients
+mcmd logs
+mcmd restart
+mcmd token
 mcmd stop
-mcmd stdio       # Start the regular local stdio MCP server
-mcmd ui          # Open the interactive Termux UI in the current folder
-mcmd ui ~/MyProject  # Open it against a specific project
+mcmd relay-stop  # Disable this device's relay; local MCP stays running
+mcmd relay-start # Re-enable this device as a relay candidate
+mcmd stdio
+mcmd menu        # Same as bare mcmd
+mcmd start       # Quick-start MC without the menu
 ```
 
-### Terminal UI
+### Nexus interface
 
-The optional `mcmd ui` command opens MC's OpenCode-style interactive Termux workspace. It runs OpenCode's `run --format json` interface with persistent session IDs, so you can hold multi-turn coding conversations without leaving the UI. It streams assistant text, reasoning blocks (`--thinking`), tool activity, step status, and errors into separate views. Sessions and transcripts are stored locally in `~/.myriad-commander/opencode-ui-sessions.json` and are scoped to the selected project directory. The UI does not restart or replace MC's background MCP server, relay, supervisor, or wake lock.
+See [Nexus UI guide](docs/NEXUS_UI.md) for controls, the staged startup screen, navigation, integrated sections, and refresh behavior.
 
-Controls: `n` creates an empty conversation, `a` toggles its permission auto-approval, `m` sends the first message or a follow-up, `t` toggles the reasoning view, `o` shows conversation output, `l` shows tool activity, arrow keys or `j/k` select conversations, Page Up/Down (or `[`/`]`) scroll, `x` cancels the current response, and `q` exits. Auto-approval is OFF by default, so you can choose the permission mode before sending the first prompt. When enabled, OpenCode may execute tools and modify project files without prompting; enable it only when you intend to grant that authority. Without it, non-interactive OpenCode runs may deny tools requiring permission. Reasoning is displayed only when OpenCode emits reasoning blocks; the UI does not invent hidden thoughts. The current interactive coding mode uses OpenCode's `build` agent; other agent CLIs remain available through MC's read-only review tools, not this multi-turn UI.
+The MC main menu is the default interface. It provides **Start MC**, **Nexus — GPT Chats**, **External Agents**, and **Tools**. Select a section with the arrow keys and Enter; closing a section returns to the main menu. `mcmd nexus` opens the chats screen directly, while `mcmd start` starts the background service without opening an interface. Nexus lists independent ChatGPT sessions. Switching chats does not interrupt their work, and the user can send a direct message to one selected session while it continues working. In a chat panel, p requests pause, u requests resume, s requests graceful stop, and x requests a confirmed urgent stop; each request targets only the selected session. Sending the exact message `mcmd stop work` to a chat also latches its graceful stop: the agent finishes its current bounded task, checks `nexus_heartbeat`, then stops without starting another task.
 
-Cloudflare Quick Tunnels are account-less and free, but their hostname changes after a restart and they have no uptime guarantee. Cloudflare currently documents them as development tunnels; the launcher verifies the endpoint but cannot guarantee provider availability. Keep Termux and the phone online while ChatGPT is connected. Do not share the local approval key or legacy bearer token. Set `MYRIAD_TUNNEL_READY_TIMEOUT` (seconds; default 420) before running `mcmd` to change how long startup waits for public DNS and HTTPS to become available.
+Each independent ChatGPT conversation registers through `nexus_register_session`, calls `nexus_heartbeat` before changing session state, and sets its state to working only when `nextAction` is `continue`. It then runs a cooperative work loop: complete one bounded task, update activity, heartbeat again, and repeat while `nextAction` is `continue`. `nextAction` is `pause` when work must wait for resume and `stop` when any session-scoped stop request is latched (the exact `mcmd stop work` message or the Nexus UI stop controls); on stop, checkpoint and do not start another task. Session state and direct messages persist in `~/.myriad-commander/nexus-state.json` with owner-only file permissions. MC stores and routes messages; the GPT agent drives its own heartbeat loop. This is not a Serena timer or background worker, and MC cannot wake or re-invoke a dormant GPT conversation. The exact graceful-stop command is latched when sent. See `docs/NEXUS_HEARTBEAT.md` for the work-loop protocol.
+
+The **External Agents** area exposes optional Claude Code, Codex, Gemini CLI and OpenCode integrations. Detected Claude, Codex and Gemini CLIs can be launched in their own interactive terminal sessions; OpenCode retains its existing interactive workspace inside this area. CLI detection checks executable/version only; it does not prove authentication or quota availability. GPT multi-chat remains the primary multi-agent conversation system.
 
 ### Termux command name
 
-The primary Termux launcher command is `mcmd` (Myriad Commander). Start direct remote access with `mcmd`; use `mcmd status`, `mcmd logs`, `mcmd restart`, `mcmd token`, `mcmd stop`, or `mcmd stdio` for the related operations. The older `myriad` command remains as a backwards-compatible alias. Install or refresh both commands with `npm run termux:install-launcher`.
+The primary Termux launcher command is `mcmd` (Myriad Commander). Bare `mcmd` opens the MC main menu; `mcmd nexus` opens the chat selector directly; `mcmd start` starts MC without opening the UI. Use `mcmd status`, `mcmd logs`, `mcmd restart`, `mcmd token`, `mcmd stop`, or `mcmd stdio` for direct operations. The older `myriad` command remains as a backwards-compatible alias. Install or refresh both commands with `npm run termux:install-launcher`.
+
+## Serena work timer
+
+Use the `serena_timer_heartbeat` tool to run a persistent timed work session (60 minutes by default). Start it once, then call a heartbeat after each bounded task and continue only while `shouldContinue` is true. See [Serena timer heartbeat](docs/SERENA_TIMER_HEARTBEAT.md) for the full cycle and actions. The timer is independent of Nexus and does not poll autonomously.

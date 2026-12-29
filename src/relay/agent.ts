@@ -6,6 +6,7 @@ export interface RelayAgentOptions {
   relayUrl: string;
   secret: string;
   localOrigin?: string;
+  localAuthorization?: string;
   reconnectMinMs?: number;
   reconnectMaxMs?: number;
   heartbeatTimeoutMs?: number;
@@ -90,7 +91,7 @@ export async function runRelayAgent(options: RelayAgentOptions): Promise<never> 
           if (message.type !== 'request') return;
           const controller = new AbortController();
           active.set(message.id, controller);
-          void handleRequest(message, decoded.body, localOrigin, socket, controller.signal)
+          void handleRequest(message, decoded.body, localOrigin, options.localAuthorization, socket, controller.signal)
             .catch(async error => {
               if (socket.readyState === WebSocket.OPEN) {
                 try {
@@ -127,6 +128,7 @@ async function handleRequest(
   message: RelayRequest,
   body: Buffer,
   localOrigin: string,
+  localAuthorization: string | undefined,
   socket: WebSocket,
   signal: AbortSignal,
 ) {
@@ -139,9 +141,11 @@ async function handleRequest(
     ? new Uint8Array(body.buffer as ArrayBuffer, body.byteOffset, body.byteLength)
     : undefined;
   const timeout = message.method === 'GET' ? 24 * 60 * 60 * 1000 : 300000;
+  const headers = { ...message.headers };
+  if (localAuthorization) headers.authorization = `Bearer ${localAuthorization}`;
   const response = await fetch(url, {
     method: message.method,
-    headers: message.headers,
+    headers,
     body: requestBody && !['GET', 'HEAD'].includes(message.method) ? requestBody : undefined,
     redirect: 'manual',
     signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),

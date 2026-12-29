@@ -4,22 +4,33 @@
   "main": "src/index.js",
   "compatibility_date": "2026-12-18",
   "workers_dev": true,
-  "assets": { "directory": "./assets", "binding": "ASSETS" },
+  "assets": {
+    "directory": "./assets",
+    "binding": "ASSETS"
+  },
   "durable_objects": {
     "bindings": [
       {
         "name": "MC_GATEWAY",
-        "class_name": "MyriadGateway"
+        "class_name": "MyriadGatewayV3"
       }
     ]
+  },
+  "observability": {
+    "enabled": true
   },
   "exports": {
     "MyriadGateway": {
       "type": "durable-object",
       "storage": "sqlite"
+    },
+    "MyriadGatewayV2": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    },
+    "MyriadGatewayV3": {
+      "type": "durable-object",
+      "storage": "sqlite"
     }
-  },
-  "observability": {
-    "enabled": true
   }
 }

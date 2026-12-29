@@ -371,13 +371,20 @@ export function findSystemChrome(): string | undefined {
  * which Windows reports from the logon token regardless of environment
  * overrides; the rest of the environment is passed through unchanged.
  */
+function getTermuxTempDir(): string {
+    const termuxPrefix = process.env.PREFIX?.includes('/com.termux/')
+        ? process.env.PREFIX
+        : resolve(dirname(process.execPath), '..');
+    const shortTempDir = join(termuxPrefix, 'tmp');
+    return existsSync(shortTempDir) ? shortTempDir : tmpdir();
+}
+
 function getChromeEnvironment(): Record<string, string | undefined> | undefined {
     if (IS_TERMUX) {
         // Chromium also creates its singleton Unix socket under TMPDIR, not
-        // just inside --user-data-dir. Test harnesses and callers may provide
-        // long temporary paths, so keep Chrome's own temp root short as well.
-        const termuxPrefix = process.env.PREFIX || resolve(dirname(process.execPath), '..');
-        const shortTempDir = join(termuxPrefix, 'tmp');
+        // just inside --user-data-dir. Prefer Termux's short prefix temp folder,
+        // but Debian proot may inherit Android variables without having /usr/tmp.
+        const shortTempDir = getTermuxTempDir();
         return { ...process.env, TMPDIR: shortTempDir, TMP: shortTempDir, TEMP: shortTempDir };
     }
     if (process.platform !== 'win32') {
@@ -432,11 +439,9 @@ interface ChromeProfile {
  */
 async function createChromeProfile(): Promise<ChromeProfile> {
     // Chromium's Unix-domain socket lives under the profile directory and is
-    // limited to roughly 108 bytes. Termux test runners and relocated TMPDIRs
-    // can make the normal descriptive prefix exceed that limit, so keep the
-    // Android profile path deliberately short under $PREFIX/tmp.
-    const termuxPrefix = process.env.PREFIX || resolve(dirname(process.execPath), '..');
-    const profilePrefix = join(IS_TERMUX ? join(termuxPrefix, 'tmp') : tmpdir(), CHROME_PROFILE_PREFIX);
+    // limited to roughly 108 bytes. Prefer Termux's short prefix temp folder;
+    // fall back to the platform temp directory in Debian proot when it is absent.
+    const profilePrefix = join(IS_TERMUX ? getTermuxTempDir() : tmpdir(), CHROME_PROFILE_PREFIX);
     const dir = await fs.mkdtemp(profilePrefix);
     const userDataDirArg = `--user-data-dir=${resolve(dir)}`;
     let chrome: ChildProcess | undefined;

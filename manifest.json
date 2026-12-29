@@ -3,7 +3,7 @@
   "name": "myriad-commander",
   "display_name": "Myriad Commander",
   "version": "0.1.0",
-  "description": "A local-first MCP development companion with filesystem, terminal, process, project-inspection, AI-agent review, and Serena semantic tools.",
+  "description": "A local-first MCP development companion with filesystem, terminal, process, project inspection, background test automation, AI-agent review, and Serena semantic tools.",
   "long_description": "Myriad Commander gives AI agents local filesystem access, persistent terminal sessions, process control, project structure and dependency inspection, and optional read-only reviews through installed AI coding CLIs. It runs on the user\u2019s own device, including Android through Termux. Serena semantic tools can run in Debian proot on Termux. Telemetry and remote feature-flag fetching are disabled by default.",
   "author": {
     "name": "Myriad Commander contributors"
@@ -43,6 +43,22 @@
     {
       "name": "serena_stop",
       "description": "Stop the Serena subprocess and release its resources."
+    },
+    {
+      "name": "autotester_start",
+      "description": "Start MC Auto Tester to watch one project and run its tests automatically after source/config changes. Independent of Nexus, agents and heartbeat loops."
+    },
+    {
+      "name": "autotester_stop",
+      "description": "Stop MC Auto Tester and terminate any active test run."
+    },
+    {
+      "name": "autotester_status",
+      "description": "Get Auto Tester state, watched project, pending changes and latest result."
+    },
+    {
+      "name": "autotester_results",
+      "description": "Retrieve recent Auto Tester results and bounded failure logs."
     },
     {
       "name": "set_config_value",
@@ -141,6 +157,18 @@
       "description": "Provide local feedback guidance; no external form is opened and no information is transmitted."
     },
     {
+      "name": "research_memory",
+      "description": "Query curated project-memory research notes with FTS5/BM25, summarize measurements, or refresh the local index."
+    },
+    {
+      "name": "research_source_batch",
+      "description": "Collect bounded evidence from explicit source paths with LOC, exact matches, and Python symbol locations; no recursive crawling."
+    },
+    {
+      "name": "research_validate",
+      "description": "Run the research toolkit and root memory integrity validators and return machine-readable results."
+    },
+    {
       "name": "inspect_project",
       "description": "Inspect project structure, language counts, manifests, scripts, dependencies, and Git status."
     },
@@ -163,6 +191,50 @@
     {
       "name": "cancel_agent_task",
       "description": "Cancel a running AI review task."
+    },
+    {
+      "name": "nexus_register_session",
+      "description": "Register an independent ChatGPT conversation as a persistent Nexus session."
+    },
+    {
+      "name": "nexus_list_sessions",
+      "description": "List registered GPT chat sessions and their current activity."
+    },
+    {
+      "name": "nexus_update_session",
+      "description": "Update a GPT session's state, activity and task."
+    },
+    {
+      "name": "nexus_send_message",
+      "description": "Send a direct message from one GPT session to another."
+    },
+    {
+      "name": "nexus_send_reply",
+      "description": "Send a reply from a GPT session to the user/operator."
+    },
+    {
+      "name": "nexus_check_inbox",
+      "description": "Retrieve messages and stop requests for a GPT session."
+    },
+    {
+      "name": "nexus_heartbeat",
+      "description": "Nexus agent work-loop heartbeat. Call at startup and after each bounded task; repeat while nextAction is continue. Returns continue, pause, or stop. Graceful mcmd stop work ends after the current bounded task; urgent stop is honored at the next safe boundary. No Serena timer or background worker."
+    },
+    {
+      "name": "serena_timer_heartbeat",
+      "description": "Persistent one-hour Serena work timer with task-boundary heartbeats, elapsed time and remaining time."
+    },
+    {
+      "name": "nexus_acknowledge_message",
+      "description": "Acknowledge a direct message received by a GPT session."
+    },
+    {
+      "name": "nexus_save_checkpoint",
+      "description": "Save a durable checkpoint and optional remaining work for a GPT session."
+    },
+    {
+      "name": "nexus_rename_session",
+      "description": "Rename a GPT session without changing its stable identity."
     }
   ],
   "keywords": [
